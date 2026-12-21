@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>r</title>
+<p id="s">ready</p>
+<button id="go" onclick="go()">go</button>
+<button id="cl" onclick="cl()">close</button>
+<script>
+let L=[],k=0,W=[];const N=20;
+fetch('links.json').then(r=>r.json()).then(j=>{L=j;document.getElementById('s').textContent='n='+L.length});
+function go(){const a=L.slice(k*N,k*N+N);a.forEach((u,i)=>{W[i]=window.open(u,'w'+i)});document.getElementById('s').textContent='chunk '+k+' opened '+a.length;k++}
+function cl(){W.forEach(w=>w&&w.close());document.getElementById('s').textContent='closed'}
+</script>
