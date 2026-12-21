@@ -109,7 +109,8 @@ const ph = () => `<div class="svph"><div><button data-act="svload">▶ 載入真
 function svHTML(m, force) {
   if (!m.ex.length) return '';
   const tabs = m.ex.length > 1 ? `<div class="svtabs">${m.ex.map((e, i) => `<button data-act="svx" data-i="${i}" class="${i ? '' : 'on'}">${esc(e[0])}${e[1] ? '' : ' ↗'}</button>`).join('')}</div>` : '';
-  return `<div class="sv" data-m="${m.i}" data-e="0">${tabs}${exBody(m.ex[0], force)}</div>`;
+  const warn = m.k === 'car' && hasSV(m) ? '<div class="tiny" style="padding:8px 12px;background:#0c0c10;color:var(--gold)">⚠️ 街景車／相機類的範例最容易被 Google 新圖取代。畫面裡看不到描述的車或世代特徵時，點 ↗ 開 Google 地圖，用「查看更多日期」切回舊圖。</div>' : '';
+  return `<div class="sv" data-m="${m.i}" data-e="0">${tabs}${exBody(m.ex[0], force)}${warn}</div>`;
 }
 function exBody(e, force) {
   if (!e[1]) return `<div class="svlink"><span>這個範例還沒整理成站內街景，先用 Google 地圖看。</span><a href="${esc(e[2])}" target="_blank" rel="noopener">開街景 ↗</a></div>`;
