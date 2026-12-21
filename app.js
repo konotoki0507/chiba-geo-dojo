@@ -13,6 +13,13 @@ const cname = c => (C[c] && C[c].n) || (GD.CN && GD.CN[c]) || XN[c] || c;
 const META = {}, ALL = [];
 CODES.forEach(c => C[c].m.forEach(m => { m.c = c; META[m.i] = m; ALL.push(m); }));
 const hasSV = m => m.ex.some(e => e[1]);
+const ownSV = m => hasSV(m) && !m.xl;
+const svMeta = ids => (ids || []).map(i => META[i]).filter(m => m && hasSV(m));
+const relHd = m => `📍 對應街景：<a href="#guide/${m.c}">${C[m.c].n}</a>・${esc(m.t)}`;
+function relHTML(ids, force) {
+  const ms = svMeta(ids); if (!ms.length) return '';
+  return `<div class="rel"><div class="relhd">${relHd(ms[0])}</div>${ms.length > 1 ? `<div class="chips">${ms.map((x, k) => `<button class="chip ${k ? '' : 'on'}" data-act="relx" data-i="${x.i}">${C[x.c].n}・${esc(x.t.length > 12 ? x.t.slice(0, 12) + '…' : x.t)}</button>`).join('')}</div>` : ''}<div class="relsv">${svHTML(ms[0], force)}</div></div>`;
+}
 const SRC = {
   GG: ['GeoGuessr 官方更新紀錄', 'https://geoguessr.canny.io/changelog'],
   GG0417: ['GeoGuessr 2026/4/17 更新說明', 'https://geoguessr.canny.io/changelog/patch-notes-17th-april-2026'],
@@ -60,7 +67,7 @@ const KEY = 'cgd3';
 const today = () => new Date().toLocaleDateString('sv-SE');
 let S = {};
 try { S = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { S = {}; }
-S = Object.assign({ xp: 0, learned: {}, box: {}, best: {}, snd: 1, auto: 1, ans: 0, cor: 0, cs: {}, streak: { d: '', n: 0 }, daily: { d: '', f: 0, s: 0, q: 0 } }, S);
+S = Object.assign({ xp: 0, learned: {}, box: {}, best: {}, snd: 1, auto: 1, hideLoc: 1, ans: 0, cor: 0, cs: {}, streak: { d: '', n: 0 }, daily: { d: '', f: 0, s: 0, q: 0 } }, S);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const LVT = ['見習旅人', '街景新手', '路標觀察者', '電線桿研究員', 'Meta 獵人', '區域專家', 'NMPZ 職人', '一眼認國', '世界級猜手'];
 const lvOf = xp => Math.floor(Math.sqrt(xp / 60)) + 1;
@@ -105,6 +112,7 @@ const zoom = f => Math.max(.3, Math.min(3.4, Math.log2(132 / (f * 1.15)) / .874)
 const embed = e => `https://www.google.com/maps/embed?pb=!4v1766300000000!6m8!1m7!1s${e[1]}!2m2!1d${e[2]}!2d${e[3]}!3f${e[4]}!4f${e[5]}!5f${zoom(e[6]).toFixed(4)}`;
 const mapsUrl = e => e[1] ? `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(e[1])}&viewpoint=${e[2]},${e[3]}&heading=${e[4]}&pitch=${e[5]}&fov=${e[6]}` : e[2];
 const ifr = e => `<iframe src="${embed(e)}" title="Google 街景" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+const MASK = '<button class="svmask" data-act="svmask"><b>📍 地點已隱藏</b><small>點一下顯示</small></button>';
 const ph = () => `<div class="svph"><div><button data-act="svload">▶ 載入真街景</button><small>Google 街景・可拖曳、縮放</small></div></div>`;
 function svHTML(m, force) {
   if (!m.ex.length) return '';
@@ -114,7 +122,7 @@ function svHTML(m, force) {
 }
 function exBody(e, force) {
   if (!e[1]) return `<div class="svlink"><span>這個範例還沒整理成站內街景，先用 Google 地圖看。</span><a href="${esc(e[2])}" target="_blank" rel="noopener">開街景 ↗</a></div>`;
-  return `<div class="svbox" data-load="${force ? 1 : 0}">${force ? ifr(e) : ph()}<div class="svtool"><button data-act="svfull" aria-label="全螢幕">⤢</button><a href="${mapsUrl(e)}" target="_blank" rel="noopener" aria-label="在 Google 地圖開啟">↗</a></div></div>`;
+  return `<div class="svbox ${S.hideLoc ? '' : 'rev'}" data-load="${force ? 1 : 0}">${force ? ifr(e) : ph()}${MASK}<div class="svtool"><button data-act="svmask" aria-label="顯示或隱藏地點">📍</button><button data-act="svfull" aria-label="全螢幕">⤢</button><a href="${mapsUrl(e)}" target="_blank" rel="noopener" aria-label="在 Google 地圖開啟">↗</a></div></div>`;
 }
 function loadBox(box) {
   if (!box || box.dataset.load === '1') return;
@@ -163,7 +171,7 @@ function genBars(g) {
 }
 function mcard(m) {
   const on = S.learned[m.i];
-  return `<article class="mc" id="m-${m.i}"><div class="hd"><div class="meta"><span class="pill">${esc(D.CATN[m.k] || m.k)}</span>${m.s === 'S1' ? '<span class="pill r">認國家</span>' : '<span class="pill">分區域</span>'}${m.q ? '<span class="pill g">閃卡題</span>' : ''}</div><h3>${esc(m.t)}</h3>${m.x ? `<p>${esc(m.x)}</p>` : ''}</div>${svHTML(m)}<div class="ft"><button class="learn ${on ? 'on' : ''}" data-act="learn" data-id="${m.i}">${on ? '✓ 學會了' : '標記學會'}</button>${m.img ? `<a class="lnk" href="https://www.plonkit.net${esc(m.img)}" target="_blank" rel="noopener">Plonk It 原圖 ↗</a>` : ''}${!m.ex.length && !m.img ? '<span class="tiny">文字資訊</span>' : ''}</div></article>`;
+  return `<article class="mc" id="m-${m.i}"><div class="hd"><div class="meta"><span class="pill">${esc(D.CATN[m.k] || m.k)}</span>${m.s === 'S1' ? '<span class="pill r">認國家</span>' : '<span class="pill">分區域</span>'}${m.q ? '<span class="pill g">閃卡題</span>' : ''}</div><h3>${esc(m.t)}</h3>${m.x ? `<p>${esc(m.x)}</p>` : ''}${m.why ? `<p class="tiny" style="color:var(--gold)">📷 沒有街景範例：${esc(m.why)}</p>` : ''}${m.xl ? `<p class="tiny">🔗 相關街景借自：${m.xl.map(i => '〈' + esc(META[i] ? META[i].t : i) + '〉').join('')}</p>` : ''}</div>${svHTML(m)}<div class="ft"><button class="learn ${on ? 'on' : ''}" data-act="learn" data-id="${m.i}">${on ? '✓ 學會了' : '標記學會'}</button>${m.img ? `<a class="lnk" href="https://www.plonkit.net${esc(m.img)}" target="_blank" rel="noopener">Plonk It 原圖 ↗</a>` : ''}${!m.ex.length && !m.img ? '<span class="tiny">文字資訊</span>' : ''}</div></article>`;
 }
 /* ---------- 視圖 ---------- */
 const V = {};
@@ -199,22 +207,22 @@ function countryView(c) {
 function gbody(c) {
   const x = C[c];
   if (GT.tab === 'ext') {
-    const cards = (GD.CARDS || []).filter(k => (k[6] || '').split(' ').includes(c));
+    const cards = (GD.CARDS || []).map((k, j) => [k, D.MK[j]]).filter(([k, mk]) => (k[6] || '').split(' ').includes(c) && mk && mk[0] !== 'X' && (mk[0] === 'NA' || svMeta(mk).length)).map(([k, mk]) => { k = k.slice(); k.mk = mk; return k; });
     const pairs = (GD.QPAIRS || []).filter(p => p.a === c || p.b === c);
     return `<h2>2026 街景動態</h2>${x.upd.length ? `<div class="tl">${x.upd.map(u => `<div class="tli"><div class="d">${u[0]}</div><div class="small">${esc(u[1])}</div>${srcA(u[2])}</div>`).join('')}</div>` : '<div class="empty">目前沒有查到 2026 年的重大變動。</div>'}
-    <h2>知識庫延伸（Plonk It 以外）</h2>${cards.length ? cards.map(k => `<div class="kb"><h4>${esc(k[1])}</h4><p>${esc(k[2])}</p><div class="tiny" style="margin-top:4px">${esc((GD.CAT || {})[k[0]] || '')}${k[3] && GD.VER ? '・' + esc(GD.VER[k[3]] || '') : ''}${k[6] && k[6] !== c ? '・相關：' + k[6].split(' ').map(cname).join('、') : ''}</div></div>`).join('') : '<div class="empty">沒有額外卡片。</div>'}
+    <h2>知識庫延伸（Plonk It 以外）</h2>${cards.length ? cards.map(k => `<div class="kb"><h4>${esc(k[1])}${k.mk[0] === 'NA' ? ' <span class="pill">戰術・非街景</span>' : ''}</h4><p>${esc(k[2])}</p>${k.mk[0] === 'NA' ? '' : relHTML(k.mk, false)}<div class="tiny" style="margin-top:4px">${esc((GD.CAT || {})[k[0]] || '')}${k[3] && GD.VER ? '・' + esc(GD.VER[k[3]] || '') : ''}${k[6] && k[6] !== c ? '・相關：' + k[6].split(' ').map(cname).join('、') : ''}</div></div>`).join('') : '<div class="empty">沒有額外卡片。</div>'}
     ${pairs.length ? `<h2>容易搞混</h2><div class="grid g2">${pairs.map(p => `<a class="mode" href="#duel/${p.id}"><span class="ic">⚔️</span><b>${cname(p.a)} vs ${cname(p.b)}</b><span class="muted small">${p.items.length} 題二選一</span></a>`).join('')}</div>` : ''}`;
   }
   const list = x.m.filter(m => m.s === (GT.tab === 's1' ? 'S1' : 'S2'));
   const cats = [...new Set(list.map(m => m.k))];
   const shown = GT.cat ? list.filter(m => m.k === GT.cat) : list;
   const sv = list.filter(hasSV).length;
-  return `<div class="chips"><button class="chip ${GT.cat ? '' : 'on'}" data-act="gcat" data-k="">全部 ${list.length}</button>${cats.map(k => `<button class="chip ${GT.cat === k ? 'on' : ''}" data-act="gcat" data-k="${k}">${esc(D.CATN[k] || k)}</button>`).join('')}</div><div class="tiny" style="margin-bottom:10px">站內街景 ${sv} 條・其餘為 Google 地圖連結或 Plonk It 資訊圖。${S.auto ? '捲到就會自動載入街景（可在「我的」關閉）。' : '點「載入真街景」才會載入。'}</div>${shown.map(mcard).join('')}`;
+  return `<div class="chips"><button class="chip ${GT.cat ? '' : 'on'}" data-act="gcat" data-k="">全部 ${list.length}</button>${cats.map(k => `<button class="chip ${GT.cat === k ? 'on' : ''}" data-act="gcat" data-k="${k}">${esc(D.CATN[k] || k)}</button>`).join('')}</div><div class="tiny" style="margin-bottom:10px">附真街景 ${sv}／${list.length} 條${list.length - sv ? `・${list.length - sv} 條是看不到的知識（見最下方）` : ''}。${S.auto ? '捲到就會自動載入街景（可在「我的」關閉）。' : '點「載入真街景」才會載入。'}</div>${shown.filter(hasSV).map(mcard).join('')}${shown.some(m => !hasSV(m)) ? `<h2>還在找街景範例（${shown.filter(m => !hasSV(m)).length}）</h2><p class="tiny" style="margin-top:-6px">車牌、區碼、覆蓋範圍這類知識，街景本身示範不出來（車牌會被模糊）；每張卡下面寫了原因，能找到可靠點位就會補上。</p>${shown.filter(m => !hasSV(m)).map(mcard).join('')}` : ''}`;
 }
 /* ---------- Meta 閃卡 ---------- */
 const IV = [0, 1, 2, 4, 8, 16];
 let F = null;
-function deckOf(d) { return ALL.filter(m => m.q && (d === 'all' || (d === 'asia' ? ASIA : d === 'am' ? AM : [d]).includes(m.c))); }
+function deckOf(d) { return ALL.filter(m => m.q && ownSV(m) && (d === 'all' || (d === 'asia' ? ASIA : d === 'am' ? AM : [d]).includes(m.c))); }
 function pickSession(d) {
   const now = Date.now(), pool = deckOf(d);
   const due = pool.filter(m => S.box[m.i] && S.box[m.i][1] <= now).sort((a, b) => S.box[a.i][0] - S.box[b.i][0]);
@@ -256,7 +264,7 @@ function flashAnswer(btn) {
 }
 /* ---------- 街景考題 ---------- */
 let SP = null;
-V.spot = () => { SP = { i: 0, ok: 0, q: shuf(ALL.filter(hasSV)).slice(0, 10) }; return `<div id="sp">${spotHTML()}</div>`; };
+V.spot = () => { SP = { i: 0, ok: 0, q: shuf(ALL.filter(ownSV)).slice(0, 10) }; return `<div id="sp">${spotHTML()}</div>`; };
 function spotOpts(m) {
   const same = shuf(C[m.c].m.filter(x => x !== m && x.t !== m.t));
   const pick = same.slice(0, 3);
@@ -271,7 +279,7 @@ function spotHTML() {
   const m = SP.q[SP.i], ei = m.ex.findIndex(e => e[1]);
   SP.opts = spotOpts(m);
   return `<div class="qtop"><span class="tiny">${SP.i + 1}/10</span><div class="prog"><i style="width:${SP.i * 10}%"></i></div><span class="combo">✔ ${SP.ok}</span></div>
-  <div class="mc"><div class="hd"><div class="meta"><span class="pill r">${C[m.c].n}</span><span class="pill">${m.s === 'S1' ? '認國家' : '分區域'}</span></div><h3>這張街景示範的是哪一條線索？</h3><p class="tiny">可以拖曳、放大找線索（左上角地名不算數，練的是「看到什麼」）。</p></div><div class="sv" data-m="${m.i}" data-e="${ei}">${exBody(m.ex[ei], true)}</div></div>
+  <div class="mc"><div class="hd"><div class="meta"><span class="pill r">${C[m.c].n}</span><span class="pill">${m.s === 'S1' ? '認國家' : '分區域'}</span></div><h3>這張街景示範的是哪一條線索？</h3><p class="tiny">可以拖曳、放大找線索；地點先藏起來，答完再點 📍 看在哪裡。</p></div><div class="sv" data-m="${m.i}" data-e="${ei}">${exBody(m.ex[ei], true)}</div></div>
   <div class="opts one">${SP.opts.map((o, k) => `<button class="opt" data-act="sans" data-k="${k}">${esc(o.t)}</button>`).join('')}</div><div id="srev"></div>`;
 }
 function spotAnswer(btn) {
@@ -287,10 +295,10 @@ let DU = null;
 V.duel = id => {
   const P = GD.QPAIRS || [];
   const pairs = id && P.find(p => p.id === id) ? [P.find(p => p.id === id)] : P;
-  const items = []; pairs.forEach(p => p.items.forEach(it => items.push({ p, it })));
+  const items = []; pairs.forEach(p => p.items.forEach((it, j) => { const mk = D.MQ[p.id + ':' + j]; if (mk && svMeta([mk]).length) items.push({ p, it, mk }); }));
   DU = { id: id || '', q: shuf(items).slice(0, 12), i: 0, ok: 0, t: null };
   cleanup = () => clearTimeout(DU.t);
-  return `<div class="chips"><a class="chip ${id ? '' : 'on'}" href="#duel">全部混搭</a>${P.map(p => `<a class="chip ${id === p.id ? 'on' : ''}" href="#duel/${p.id}">${cname(p.a)} vs ${cname(p.b)}</a>`).join('')}</div><div id="du">${duelHTML()}</div>`;
+  return `<div class="chips"><a class="chip ${id ? '' : 'on'}" href="#duel">全部混搭</a>${P.filter(p => p.items.some((it, j) => D.MQ[p.id + ':' + j] && svMeta([D.MQ[p.id + ':' + j]]).length)).map(p => `<a class="chip ${id === p.id ? 'on' : ''}" href="#duel/${p.id}">${cname(p.a)} vs ${cname(p.b)}</a>`).join('')}</div><div id="du">${duelHTML()}</div>`;
 };
 function duelHTML() {
   if (DU.i >= DU.q.length) {
@@ -311,12 +319,13 @@ function startTimer() {
 }
 function duelAnswer(btn) {
   if (DU.lock || !$('#du')) return; DU.lock = true; clearTimeout(DU.t);
-  const { p, it } = DU.q[DU.i], ok = !!btn && btn.dataset.s === it[1];
+  const { p, it, mk } = DU.q[DU.i], ok = !!btn && btn.dataset.s === it[1];
   const bar = $('#dt'); if (bar) { bar.style.transition = 'none'; bar.style.width = getComputedStyle(bar).width; }
   $$('.pair .opt', $('#du')).forEach(o => { o.disabled = true; if (o.dataset.s === it[1]) o.classList.add('ok'); else if (o === btn) o.classList.add('no'); else o.classList.add('dim'); });
   if (ok) { DU.ok++; gain(8, btn); SFX.ok(); } else { SFX.bad(); }
   record(p[it[1]], ok);
-  $('#drev').innerHTML = `<div class="reveal"><div class="verdict ${ok ? 'ok' : 'no'}">${btn ? (ok ? '正確' : '是' + cname(p[it[1]])) : '時間到！是' + cname(p[it[1]])}</div><p class="muted small">${esc(it[2])}</p><button class="btn" data-act="dnext">${DU.i + 1 < DU.q.length ? '下一題 →' : '看結果'}</button></div>`;
+  $('#drev').innerHTML = `<div class="reveal"><div class="verdict ${ok ? 'ok' : 'no'}">${btn ? (ok ? '正確' : '是' + cname(p[it[1]])) : '時間到！是' + cname(p[it[1]])}</div><p class="muted small">${esc(it[2])}</p>${relHTML([mk], !!S.auto)}<button class="btn" data-act="dnext" style="margin-top:12px">${DU.i + 1 < DU.q.length ? '下一題 →' : '看結果'}</button></div>`;
+  watchSV($('#drev'));
 }
 /* ---------- 國家速記 ---------- */
 const BANK = [['televisi（荷蘭語影響的拼法）', 'ID'], ['televisyen（英語影響的拼法）', 'MY'], ['BERHENTI／BERI LALUAN 標誌字樣', 'MY'], ['停車標誌寫 ALTO', 'MX'], ['-ão、lh、nh 的拼字', 'BR'], ['centre、colour＋km/h', 'CA'], ['center、color＋mph', 'US'], ['價格寫 Rp', 'ID'], ['價格寫 S/', 'PE'], ['OXXO、Pemex 招牌', 'MX'], ['地名結尾 -tlan、-tepec', 'MX'], ['路牌寫 Kabupaten', 'ID'], ['東南亞三國裡唯一靠右行駛', 'PH'], ['速限牌寫 SPEED LIMIT', 'US'], ['速限牌寫 MAXIMUM', 'CA'], ['法文停車標誌 ARRÊT', 'CA'], ['Gen 3 佔 26.3%（十國最高）', 'MY'], ['Gen 3 只佔 5.1%（十國最低）', 'BR'], ['常見中文字招牌的東南亞國家', 'MY'], ['機車有前車牌的東南亞國家', 'ID'], ['道路字母從北 A 排到南 Y', 'CL'], ['州的兩字母縮寫＋CEP 郵遞區號', 'BR'], ['里程碑寫 RN 國道／RP 省道', 'AR'], ['政黨標誌與 S/ 價格', 'PE'], ['英文招牌＋西班牙語源地名、靠右行駛的亞洲國家', 'PH']];
@@ -326,7 +335,7 @@ function speedQ() {
   let q;
   if (r < .25) { const c = rnd(CODES); q = { t: '網域 ' + C[c].dom, a: c }; }
   else if (r < .5) { const c = rnd(CODES); q = { img: flag(c, 320), t: '這面國旗是？', a: c }; }
-  else { const b = rnd(BANK); q = { t: b[0], a: b[1] }; }
+  else { const bi = Math.floor(Math.random() * BANK.length), b = BANK[bi]; q = { t: b[0], a: b[1], b: bi }; }
   q.o = shuf([q.a].concat(shuf(CODES.filter(c => c !== q.a)).slice(0, 3)));
   return q;
 }
@@ -338,7 +347,7 @@ function speedHTML() {
   <div class="qcard" style="text-align:center">${q.img ? `<img class="flagq" src="${q.img}" alt="國旗">` : ''}<div class="clue">${esc(q.t)}</div><div class="opts">${q.o.map(c => `<button class="opt" data-act="sans2" data-c="${c}">${C[c].n}</button>`).join('')}</div></div>`;
 }
 function speedStart() {
-  SPD = { on: true, sc: 0, n: 0, left: 60, combo: 0 };
+  SPD = { on: true, sc: 0, n: 0, left: 60, combo: 0, seen: [] };
   $('#spd').innerHTML = speedHTML();
   SPD.iv = setInterval(() => {
     SPD.left--; const l = $('#sleft'), b = $('#sbar'); if (l) l.textContent = SPD.left; if (b) b.style.width = (SPD.left / 60 * 100) + '%';
@@ -353,22 +362,30 @@ function speedAns(btn) {
   btn.classList.add(ok ? 'ok' : 'no');
   if (ok) { SPD.sc++; SPD.combo++; SFX.ok(); gain(3 + Math.min(5, SPD.combo), btn); } else { SPD.combo = 0; SFX.bad(); $$('.opt', $('#spd')).forEach(o => { if (o.dataset.c === SPD.cur.a) o.classList.add('ok'); }); }
   record(SPD.cur.a, ok);
+  if (SPD.cur.b != null && D.MB[SPD.cur.b] !== 'NA' && !SPD.seen.includes(SPD.cur.b)) SPD.seen.push(SPD.cur.b);
   setTimeout(() => { SPD.lock = false; if (SPD.on) $('#spd').innerHTML = speedHTML(); }, ok ? 260 : 750);
+}
+function speedReview() {
+  const it = SPD.seen.map(b => [BANK[b], D.MB[b]]).filter(([, id]) => svMeta([id]).length).slice(0, 6);
+  if (!it.length) return '';
+  return `<h2>這輪的街景複習</h2>${it.map(([b, id]) => `<div class="kb"><h4>${esc(b[0])} → ${C[b[1]].n}</h4>${relHTML([id], false)}</div>`).join('')}`;
 }
 function speedEnd() {
   clearInterval(SPD.iv); SPD.on = false;
   const nb = !S.best.speed || SPD.sc > S.best.speed; if (nb) S.best.speed = SPD.sc; save();
   if (nb && SPD.sc) SFX.lv();
-  $('#spd').innerHTML = `<div class="eyebrow">TIME UP</div><h1>${SPD.sc} 分${nb && SPD.sc ? '・新紀錄！' : ''}</h1><div class="card"><p class="muted small">答了 ${SPD.n} 題，正確率 ${SPD.n ? Math.round(SPD.sc / SPD.n * 100) : 0}%。</p><div class="row" style="gap:8px"><button class="btn" data-act="sgo">再挑戰</button><a class="btn ghost" href="#train">回練習場</a></div></div>`;
+  $('#spd').innerHTML = `<div class="eyebrow">TIME UP</div><h1>${SPD.sc} 分${nb && SPD.sc ? '・新紀錄！' : ''}</h1><div class="card"><p class="muted small">答了 ${SPD.n} 題，正確率 ${SPD.n ? Math.round(SPD.sc / SPD.n * 100) : 0}%。</p><div class="row" style="gap:8px"><button class="btn" data-act="sgo">再挑戰</button><a class="btn ghost" href="#train">回練習場</a></div></div>${speedReview()}`;
+  watchSV($('#spd'));
 }
 /* ---------- 情報 ---------- */
 V.news = () => {
-  const tac = (GD.CARDS || []).filter(k => k[0] === 'tac' || k[0] === 'sun' || k[0] === 'cam').slice(0, 9);
+  const tac = (GD.CARDS || []).filter(k => k[0] === 'tac').slice(0, 8);
+  const cam = [28, 33, 34].map(j => [GD.CARDS[j], D.MK[j]]).filter(([k, mk]) => k && svMeta(mk).length);
   return `<div class="eyebrow">INTEL・${D.ver}</div><h1>2026 最新情報</h1><p class="muted small">只放查得到來源的內容，每條都附出處；第三方整理會標明。</p>
   <h2>競技 Duels 今年改了什麼</h2><div class="tl">${NEWS.comp.map(n => `<div class="tli"><div class="d">${n[0]}</div><div class="small">${esc(n[1])}</div>${srcA(n[2])}</div>`).join('')}</div>
   <h2>NMPZ／No Move 實戰要點</h2><div class="grid g2">${NEWS.tips.map(t => `<div class="kb"><h4>${esc(t[0])}</h4><p>${esc(t[1])}</p><div style="margin-top:6px">${srcA(t[2])}</div></div>`).join('')}</div>
   <h2>2026 街景覆蓋與相機</h2><div class="tl">${NEWS.world.map(n => `<div class="tli"><div class="d">${n[0]}</div><div class="small">${esc(n[1])}</div>${srcA(n[2])}</div>`).join('')}${CODES.flatMap(c => C[c].upd.map(u => `<div class="tli"><div class="d">${u[0]}・${C[c].n}</div><div class="small">${esc(u[1])}</div>${srcA(u[2])}</div>`)).join('')}</div>
-  <h2>知識庫：通用技巧</h2>${tac.map(k => `<div class="kb"><h4>${esc(k[1])}</h4><p>${esc(k[2])}</p></div>`).join('')}
+  <h2>相機世代辨識（附街景）</h2>${cam.map(([k, mk]) => `<div class="kb"><h4>${esc(k[1])}</h4><p>${esc(k[2])}</p>${relHTML(mk, false)}</div>`).join('')}<h2>知識庫：通用戰術</h2><p class="tiny">這些是時間分配、落點策略之類的打法，本身不是街景上看得到的東西。</p>${tac.map(k => `<div class="kb"><h4>${esc(k[1])} <span class="pill">戰術・非街景</span></h4><p>${esc(k[2])}</p></div>`).join('')}
   <h2>其他好用資源</h2><div class="grid g2"><a class="mode" href="https://www.plonkit.net" target="_blank" rel="noopener"><span class="ic">📘</span><b>Plonk It</b><span class="muted small">本站 meta 的主要來源，分國指南最完整。</span></a><a class="mode" href="https://learnablemeta.com" target="_blank" rel="noopener"><span class="ic">🧩</span><b>LearnableMeta</b><span class="muted small">GeoGuessr 地圖＋腳本，每回合結束直接告訴你錯過哪條 meta。</span></a><a class="mode" href="https://geohints.com" target="_blank" rel="noopener"><span class="ic">🔎</span><b>GeoHints</b><span class="muted small">依類別整理的 meta 資料庫（電線桿、路樁、車牌……）。</span></a></div>`;
 };
 /* ---------- 我的 ---------- */
@@ -377,7 +394,7 @@ V.me = () => {
   const rows = CODES.map(c => { const [n, t] = mastery(c), r = S.cs[c] || [0, 0]; return `<div class="genrow" style="grid-template-columns:70px 1fr 90px"><span>${C[c].n}</span><div class="bar"><i data-w="${Math.round(n / t * 100)}"></i></div><span class="tiny">${n}/${t}・答對 ${r[0] ? Math.round(r[1] / r[0] * 100) : '—'}${r[0] ? '%' : ''}</span></div>`; }).join('');
   return `<div class="eyebrow">PROFILE</div><h1>Lv ${l}・${esc(LVT[Math.min(LVT.length - 1, l - 1)])}</h1><div class="stats"><div class="stat"><b>${S.xp}</b><span>總 XP</span></div><div class="stat"><b>${S.ans}</b><span>總答題</span></div><div class="stat"><b>${S.streak.n}</b><span>連續天數</span></div></div>
   <h2>各國熟練度</h2><div class="card gens">${rows}</div><div class="tiny" style="margin-top:6px">左：已標記學會的認國家 meta；右：練習答對率。</div>
-  <h2>設定</h2><div class="card">${sw('snd', '音效', '答對、答錯、升級的提示音')}${sw('auto', '自動載入街景', '捲到就載入；關掉會改成點一下才載入，比較省流量')}<div class="set"><div><b>清除進度</b><div class="tiny">XP、閃卡複習排程、學會標記全部歸零</div></div><button class="btn ghost" data-act="reset">清除</button></div></div>
+  <h2>設定</h2><div class="card">${sw('snd', '音效', '答對、答錯、升級的提示音')}${sw('auto', '自動載入街景', '捲到就載入；關掉會改成點一下才載入，比較省流量')}${sw('hideLoc', '隱藏街景地點', '蓋住街景左上角的地名卡，需要時點 📍 再打開')}<div class="set"><div><b>清除進度</b><div class="tiny">XP、閃卡複習排程、學會標記全部歸零</div></div><button class="btn ghost" data-act="reset">清除</button></div></div>
   <h2>來源與授權</h2><div class="card small muted"><p>Meta 內容與範例點位改寫自 <a href="https://www.plonkit.net" target="_blank" rel="noopener">Plonk It</a>（CC BY-NC-SA 4.0），本站為非商業個人學習用途，改寫內容同樣以 CC BY-NC-SA 4.0 分享。</p><p>街景為 Google 地圖官方嵌入（© Google），本站不儲存任何街景畫面；國旗圖來自 flagcdn.com。</p><p>2026 情報來源：GeoGuessr 官方更新紀錄與支援中心、Google 官方部落格、VirtualStreets 月報、Boostroom（第三方）。延伸卡片來自 CHIBA GEOGUESSR 知識庫。</p><p>資料核對日：${D.ver}</p></div>`;
 };
 /* ---------- 事件 ---------- */
@@ -386,8 +403,10 @@ const ACT = {
   gtab: t => { GT.tab = t.dataset.t; GT.cat = ''; $$('.tabs button').forEach(b => b.classList.toggle('on', b === t)); $('#gbody').innerHTML = gbody(GT.c); watchSV($('#gbody')); SFX.tap(); },
   gcat: t => { GT.cat = t.dataset.k; $('#gbody').innerHTML = gbody(GT.c); watchSV($('#gbody')); SFX.tap(); },
   svload: t => loadBox(t.closest('.svbox')),
+  relx: t => { const rl = t.closest('.rel'), m = META[t.dataset.i]; $$('.chip', rl).forEach(b => b.classList.toggle('on', b === t)); $('.relhd', rl).innerHTML = relHd(m); $('.relsv', rl).innerHTML = svHTML(m, true); watchSV(rl); SFX.tap(); },
+  svmask: t => { const b = t.closest('.svbox') || $('#fullwrap'); b.classList.toggle('rev'); SFX.tap(); },
   svx: t => { const sv = t.closest('.sv'), m = META[sv.dataset.m], i = +t.dataset.i, e = m.ex[i]; sv.dataset.e = i; $$('.svtabs button', sv).forEach(b => b.classList.toggle('on', b === t)); const old = sv.querySelector('.svbox,.svlink'); const was = old && old.dataset.load === '1'; old.outerHTML = exBody(e, was || !!S.auto); watchSV(sv); SFX.tap(); },
-  svfull: t => { const sv = t.closest('.sv'), m = META[sv.dataset.m], e = m.ex[+sv.dataset.e]; $('#fullf').src = embed(e); $('#fullgo').href = mapsUrl(e); $('#fullt').textContent = m.t; $('#full').classList.remove('hidden'); },
+  svfull: t => { const sv = t.closest('.sv'), m = META[sv.dataset.m], e = m.ex[+sv.dataset.e]; $('#fullf').src = embed(e); $('#fullgo').href = mapsUrl(e); $('#fullt').textContent = m.t; $('#fullwrap').classList.toggle('rev', !S.hideLoc); $('#full').classList.remove('hidden'); },
   fans: t => flashAnswer(t), fnext: () => { F.i++; F.lock = false; $('#fl').innerHTML = flashHTML(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
   fdeck: t => { F = { d: t.dataset.d }; $('#app').innerHTML = V.flash(); SFX.tap(); }, fagain: () => { $('#app').innerHTML = V.flash(); },
   sans: t => spotAnswer(t), snext: () => { SP.i++; SP.lock = false; $('#sp').innerHTML = spotHTML(); window.scrollTo({ top: 0, behavior: 'smooth' }); }, sagain: () => { $('#app').innerHTML = V.spot(); },
